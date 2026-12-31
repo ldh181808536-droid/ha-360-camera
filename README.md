@@ -11,6 +11,7 @@
 - 登录后从 360 云端拉取该账号下的设备，过滤出摄像头，让你选择要接入的设备。
 - 在 HA 中生成标准的 `camera` 实体（支持 `stream`），可配合 Picture Entity / WebRTC / Frigate 等使用。
 - **按需出流**：集成内嵌一个只监听 `127.0.0.1` 的临时 HTTP 服务；HA 的 `stream` 组件访问时才启动 360 租约和 `ffmpeg`，没有客户端 15 秒后自动停止，不占带宽、不 24 小时在线。
+- **动态告警**：每 30 秒轮询 360 云端消息列表，发现新增的“有人出现 / 较大声响 / 婴儿哭声 / 门铃呼叫”等告警后生成 `event` 实体、更新最近告警 `sensor`，并通过 `push_hub.send` 推送标题、设备、时间和事件类型。
 
 ## 它是如何工作的
 
@@ -53,7 +54,18 @@ HA stream / HLS → 浏览器/卡片播放
 - 一个摄像头对应一个 `LiveSession`：第一次有 HTTP 客户端访问 `/live/<sn>.ts` 才启动取流；没有客户端后 15 秒自动释放。`/healthz` 可查看会话状态、帧数、最后错误等。
 - 因为 HA 的 `stream` 组件只接受编码器进程可以持续读到的源，这里由集成进程自己转码，不要求摄像头支持 RTSP/ONVIF。
 
-### 3. 为什么之前“模拟器抓包/Frida”走不通
+### 3. 动态告警（有人出现 / 较大声响等）
+
+- 360 App 的推送不是轮询，而是 360 Push SDK / 个推加手机厂商通道（华为 HMS、荣耀、小米、OPPO、vivo 等）由系统长连接或厂商通道下发通知。HA 没有这些手机推送通道，因此集成改为每 30 秒轮询同一个云端消息接口 `GET /v2/message/list`。
+- 首次启动只记录已有告警的 ID 作为基线，不回放旧告警；之后用持久化 Store 去重，只推送新增 ID 的告警。重启 HA 不会重复推送。
+- 每条新告警会：
+  - 触发 `event.<摄像头>_告警事件`（`event_type` 为 `HumanMotion`、`DecibelDetected`、`CryDetected` 等，可用 `event.received` 做自动化触发）。
+  - 更新 `sensor.<摄像头>_最近告警` 的状态和 `alert_time` / `event_type` / `alert_id` 等属性。
+  - 触发 HA 事件总线事件 `qihoo360_camera_alert`。
+  - 如果已安装并配置 `push_hub` 集成，调用 `push_hub.send` 推送 `360 摄像头：有人出现` 这样的标题和详情（同时透传 `tag` / `group` 给 HA App）。
+- 轮询间隔由 `const.py` 中的 `ALERT_POLL_INTERVAL` 控制（默认 30 秒）。
+
+### 4. 为什么之前“模拟器抓包/Frida”走不通
 
 360 智慧生活 App 有加固和反调试保护，开启 root 后容易被检测并冻结界面（表现为“360智慧生活没有响应”），这不是 Android 版本不兼容。最终没有走 Frida：从 root 内存 dump 的 Java 堆里定位到 `from=mpc_intellhome_and`，结合 `libquc_crypto.so` 反汇编确认 RSA 公钥，再在堆里枚举候选签名密钥并用错误账号向服务端验证（服务端返回“账号或密码错误”而不是“无效请求”），从而确认签名参数。真实密码登录需要在 HA 配置界面由你自己输入。
 
@@ -81,6 +93,7 @@ HA stream / HLS → 浏览器/卡片播放
 2. 输入 360 账号和密码（密码只保存在本地 HA 的 `.storage` 配置条目中，不会上传到除 360 登录接口以外的任何地方）。如果账号有验证码，用“高级”的 `auth_b64` + `m2` 兜底。
 3. 登录成功后选择摄像头，集成会创建 `camera.<名称>` 实体（实体名可在创建后自行修改）。
 4. 打开实体或添加到仪表盘即可预览。建议用 Picture Entity / 图片卡片或 WebRTC 类卡片；首次打开可能需要几秒建立隧道。
+5. 动态告警需要 HA 里已有 `push_hub` 集成并配置至少一个推送渠道（企业微信 / 飞书 / Telegram / HA App）。没有配 `push_hub` 时告警仍会触发实体，只是不会推送。
 
 ## 仓库结构
 
@@ -93,6 +106,9 @@ custom_components/qihoo360_camera/
 ├── quc_login.py        # QUC 登录请求与错误码映射
 ├── live_server.py      # 内嵌按需 MPEG-TS HTTP 服务、会话管理、ffmpeg 转码
 ├── camera.py           # camera 实体，stream_source 指向内嵌服务
+├── alerts.py           # 云端告警轮询、去重、事件触发与 push_hub 推送
+├── sensor.py           # 最近告警 sensor
+├── event.py            # 告警事件 event 实体
 ├── manifest.json
 ├── strings.json / translations/zh-Hans.json
 └── godsees/            # 360 云端直播协议实现（设备列表、租约、隧道、信令）
@@ -105,3 +121,4 @@ custom_components/qihoo360_camera/
 - 登录触发验证码时无法自动完成；先稍后重试，或改用令牌兜底。不建议用错误密码反复尝试，可能触发风控。
 - 直播依赖 ffmpeg；转码参数目前为 1920×1080、15fps、H.264 + AAC，CPU 较弱的设备可能占用较高，空闲 15 秒自动停流。
 - 当前只支持摄像头类设备；门铃、云台控制等能力尚未实现。
+- 动态告警依赖轮询 `/v2/message/list`，实际推送会有最多约 30 秒延迟；告警抓拍图是加密且带时效的 URL，当前推送版本只发文字信息。
