@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "登录 360 账号",
+        "description": "输入 360 智慧生活账号和密码，集成会自动调用 360 登录接口获取凭证（无需手动抓包）。如果账号触发验证码，可在下方“高级”处粘贴已有的 auth_b64 与 m2 令牌（两项同时填写，账号密码可留空）。",
+        "data": {
+          "username": "360 账号（手机号 / 邮箱 / 用户名）",
+          "password": "密码",
+          "auth_b64": "高级：已有授权令牌 auth_b64（可选）",
+          "token_m2": "高级：令牌对应的 m2（可选）"
+        }
+      },
+      "select": {
+        "title": "选择摄像头",
+        "description": "登录成功，已从 360 云端获取设备列表。请选择要接入 Home Assistant 的摄像头。",
+        "data": {
+          "sn": "摄像头"
+        }
+      },
+      "reauth_confirm": {
+        "title": "重新登录 360 账号",
+        "description": "请重新输入 {username} 的密码以刷新登录凭证。",
+        "data": {
+          "password": "密码"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "账号或密码错误",
+      "captcha_required": "360 要求图形/滑块验证码，当前无法自动完成；请稍后重试，或先在 360 智慧生活 App 登录一次再试",
+      "cannot_connect": "无法连接 360 云端接口，请检查 Home Assistant 的网络",
+      "no_cameras": "登录成功，但该账号下没有找到摄像机",
+      "extra_verification": "账号需要邮箱激活、修改密码或动态密码验证，暂时无法自动登录",
+      "login_failed": "360 登录失败，请查看 Home Assistant 日志获取 errno",
+      "unknown": "未知错误，请查看 Home Assistant 日志"
+    },
+    "abort": {
+      "already_configured": "该摄像头已经配置过了",
+      "reauth_successful": "重新登录成功",
+      "reauth_failed": "重新登录失败，请重试"
+    }
+  },
+  "entity": {
+    "camera": {
+      "name": "直播画面"
+    }
+  }
+}
