@@ -49,6 +49,24 @@ class TsHub:
             self.buf.clear()
             self.alive = True
 
+    def end(self) -> None:
+        """Close current HTTP viewers so a restarted ffmpeg gets a clean timestamp base."""
+        with self.lock:
+            self.alive = False
+            self.buf.clear()
+            for q in list(self.clients):
+                try:
+                    q.put_nowait(None)
+                except queue.Full:
+                    try:
+                        q.get_nowait()
+                    except queue.Empty:
+                        pass
+                    try:
+                        q.put_nowait(None)
+                    except queue.Full:
+                        pass
+
     def put(self, chunk: bytes) -> None:
         if not chunk:
             return
@@ -142,7 +160,7 @@ class LiveSession:
                 ff.kill()
             except Exception:  # noqa: BLE001
                 pass
-        self.hub.alive = False
+        self.hub.end()
 
     def _watchdog_loop(self) -> None:
         while not self.closed:
@@ -181,11 +199,11 @@ class LiveSession:
                     self.last_error = repr(err)
                     _LOGGER.exception("360 camera %s: stream session #%d error: %s", self.config.get("sn"), sid, err)
                 with self.lock:
-                    has_clients = self.hub.client_count() > 0
                     self.engine = None
                     self.ff = None
                     self.stopping = False
-                if not has_clients or self.closed:
+                time.sleep(0.2)  # let HTTP handlers process the close sentinel and unsubscribe
+                if self.hub.client_count() == 0 or self.closed:
                     break
                 _LOGGER.warning("360 camera %s: stream ended with viewers still connected, retrying in 2s",
                                 self.config.get("sn"))
@@ -195,7 +213,7 @@ class LiveSession:
                 self.active = False
                 self.stopping = False
                 self.thread = None
-            self.hub.alive = False
+            self.hub.end()
             _LOGGER.info("360 camera %s: stream session #%d finished", self.config.get("sn"), sid)
 
     def _run_once(self, sid: int) -> None:
@@ -304,7 +322,7 @@ class LiveSession:
             eng.run()  # blocking until stopped / error
             _LOGGER.info("360 camera %s: engine exited (session #%d)", cfg["sn"], sid)
         finally:
-            self.hub.alive = False
+            self.hub.end()
             with self.lock:
                 self.engine = None
             vq.put(None)
