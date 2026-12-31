@@ -44,6 +44,16 @@
   "entity": {
     "camera": {
       "name": "直播画面"
+    },
+    "sensor": {
+      "last_alert": {
+        "name": "最近告警"
+      }
+    },
+    "event": {
+      "alarm": {
+        "name": "告警事件"
+      }
     }
   }
 }
