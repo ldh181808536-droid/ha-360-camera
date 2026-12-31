@@ -58,7 +58,7 @@ class Qihoo360Camera(Camera):
             serial_number=self._sn,
         )
 
-    async def async_stream_source(self) -> str | None:
+    async def stream_source(self) -> str | None:
         """Return the local MPEG-TS URL consumed by HA's stream component."""
         # Make sure the per-camera session exists with the latest entry data.
         if LIVE_SERVER.get_session(self._sn) is None:
