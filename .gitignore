@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+.env
+
+# 本地凭据、抓包、日志、设备信息 —— 切勿提交
+creds.json
+config.json
+*.har
+*.har.gz
+*.log
+*.bin
+heap_java.bin
+device_list.json
+restart_ha_nas.py
+.DS_Store
+Thumbs.db
