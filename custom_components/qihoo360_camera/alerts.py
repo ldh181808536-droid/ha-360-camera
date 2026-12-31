@@ -146,6 +146,7 @@ class AlertCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._seen_ids: list[str] = []
         self._initialized = False
         self._store_loaded = False
+        self._startup_baseline_pending = True
         self._last_alert: dict[str, Any] | None = None
         self.data = {"last_alert": None}
 
@@ -176,16 +177,25 @@ class AlertCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     alerts.append(alert)
 
         if not alerts:
+            self._startup_baseline_pending = False
             return {"last_alert": self._last_alert}
 
-        if not self._initialized:
-            # First run: remember existing alerts without replaying old pushes.
-            self._seen_ids = [a["id"] for a in alerts]
+        if self._startup_baseline_pending or not self._initialized:
+            # First successful poll after startup: merge existing alerts into
+            # the seen set without replaying any old push, even if the store
+            # is missing or was not flushed before a restart.
+            seen = set(self._seen_ids)
+            for alert in alerts:
+                if alert["id"] not in seen:
+                    seen.add(alert["id"])
+                    self._seen_ids.append(alert["id"])
+            self._seen_ids = self._seen_ids[-ALERT_SEEN_LIMIT:]
             self._last_alert = max(alerts, key=lambda a: (a["ctime"], a["id"]))
             self._initialized = True
+            self._startup_baseline_pending = False
             await self._async_save()
             _LOGGER.info(
-                "360 camera %s alert poll initialized with %d existing message(s)",
+                "360 camera %s alert poll startup baseline: %d existing message(s), no replay",
                 self._sn,
                 len(alerts),
             )
