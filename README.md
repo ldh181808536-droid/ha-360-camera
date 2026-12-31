@@ -27,7 +27,7 @@ app.home.360.cn（homeadr API）──► 摄像头 product_key / sn / uid
         │  ③ 用户选中摄像头，保存 config entry
         ▼
 Home Assistant 自定义集成 qihoo360_camera
-        │  camera 实体 async_stream_source()
+        │  camera 实体 stream_source()
         ▼
 内嵌按需 HTTP 服务 127.0.0.1:<随机端口>/live/<sn>.ts
         │  ④ 首次请求才启动 godsees.LiveEngine
@@ -92,7 +92,7 @@ custom_components/qihoo360_camera/
 ├── crypto.py           # QUC 加解密与签名
 ├── quc_login.py        # QUC 登录请求与错误码映射
 ├── live_server.py      # 内嵌按需 MPEG-TS HTTP 服务、会话管理、ffmpeg 转码
-├── camera.py           # camera 实体，async_stream_source 指向内嵌服务
+├── camera.py           # camera 实体，stream_source 指向内嵌服务
 ├── manifest.json
 ├── strings.json / translations/zh-Hans.json
 └── godsees/            # 360 云端直播协议实现（设备列表、租约、隧道、信令）
