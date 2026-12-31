@@ -6,7 +6,7 @@ from typing import Final
 
 DOMAIN: Final = "qihoo360_camera"
 NAME: Final = "360 智慧生活"
-VERSION: Final = "1.1.0"
+VERSION: Final = "1.1.1"
 MANUFACTURER: Final = "360"
 MODEL_DEFAULT: Final = "360 Camera"
 
