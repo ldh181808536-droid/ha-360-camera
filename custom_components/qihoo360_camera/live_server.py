@@ -25,6 +25,7 @@ from .godsees.engine import LiveEngine
 _LOGGER = logging.getLogger(__name__)
 _RING_MAX = 800 * 1024  # let a new viewer begin with the latest ~2-3 seconds
 _TS_PKT = 188
+_STALL_RESTART_S = 10.0  # restart the camera engine if no new video arrives for this long
 
 
 def _find_ffmpeg() -> str:
@@ -304,27 +305,73 @@ class LiveSession:
             aq.put(adts)
             self.audio_frames += 1
 
-        eng = LiveEngine(
-            auth_b64=cfg["auth_b64"],
-            m2=cfg["m2"],
-            product_key=cfg["product_key"],
-            sn=cfg["sn"],
-            on_h264=on_video,
-            on_audio=on_audio,
-            uid=cfg.get("uid", ""),
-            ffmpeg_bin=None,
-        )
-        with self.lock:
-            self.engine = eng
-            self.ff = ff
-        _LOGGER.info("360 camera %s: starting live session #%d (%s)", cfg["sn"], sid, cfg["product_key"])
         try:
-            eng.run()  # blocking until stopped / error
-            _LOGGER.info("360 camera %s: engine exited (session #%d)", cfg["sn"], sid)
+            _LOGGER.info("360 camera %s: starting live session #%d (%s)", cfg["sn"], sid, cfg["product_key"])
+            while not self.closed and not self.stopping:
+                eng = LiveEngine(
+                    auth_b64=cfg["auth_b64"],
+                    m2=cfg["m2"],
+                    product_key=cfg["product_key"],
+                    sn=cfg["sn"],
+                    on_h264=on_video,
+                    on_audio=on_audio,
+                    uid=cfg.get("uid", ""),
+                    ffmpeg_bin=None,
+                )
+                with self.lock:
+                    self.engine = eng
+                    self.ff = ff
+                engine_started = time.time()
+                eng_thread = threading.Thread(
+                    target=eng.run, name=f"360-live-engine-{cfg['sn']}", daemon=True
+                )
+                eng_thread.start()
+                reason = "engine exited"
+                while eng_thread.is_alive():
+                    time.sleep(0.5)
+                    if self.closed or self.stopping:
+                        reason = "stop requested"
+                        break
+                    if ff.poll() is not None:
+                        reason = "ffmpeg exited"
+                        break
+                    if time.time() - max(engine_started, self.last_frame_at) > _STALL_RESTART_S:
+                        reason = "no video frames"
+                        _LOGGER.warning(
+                            "360 camera %s: no video for %.0fs, restarting source engine",
+                            cfg["sn"], time.time() - max(engine_started, self.last_frame_at),
+                        )
+                        break
+                if eng_thread.is_alive():
+                    try:
+                        eng.stop()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    eng_thread.join(timeout=5.0)
+                with self.lock:
+                    if self.engine is eng:
+                        self.engine = None
+                if self.closed or self.stopping or ff.poll() is not None:
+                    _LOGGER.info("360 camera %s: stream session #%d ending (%s)", cfg["sn"], sid, reason)
+                    break
+                if self.hub.client_count() == 0:
+                    _LOGGER.info("360 camera %s: no viewers left, stopping session #%d", cfg["sn"], sid)
+                    break
+                _LOGGER.warning(
+                    "360 camera %s: source engine ended (%s), restarting without closing viewer stream",
+                    cfg["sn"], reason,
+                )
+                time.sleep(1.0)
         finally:
-            self.hub.end()
             with self.lock:
+                eng = self.engine
                 self.engine = None
+            if eng is not None:
+                try:
+                    eng.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+            self.hub.end()
             vq.put(None)
             aq.put(None)
             vw.join(timeout=1.0)
