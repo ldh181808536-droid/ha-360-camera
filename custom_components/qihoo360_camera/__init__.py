@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, SupportsResponse
 
 from .alerts import AlertCoordinator
 from .const import (
@@ -43,6 +43,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up a 360 camera config entry."""
     port = await hass.async_add_executor_job(ensure_server)
     await hass.async_add_executor_job(_register_session, entry)
+
+    if not hass.services.has_service(DOMAIN, "cleanup_xiaomi_devices"):
+        from .xiaomi_cleanup import async_cleanup_xiaomi_devices
+
+        async def _handle_cleanup(call):
+            return await async_cleanup_xiaomi_devices(hass, call)
+
+        hass.services.async_register(
+            DOMAIN, "cleanup_xiaomi_devices", _handle_cleanup, supports_response=SupportsResponse.OPTIONAL
+        )
 
     coordinator = AlertCoordinator(hass, entry)
     # Do not fail entry setup if the cloud alert endpoint is temporarily down.
