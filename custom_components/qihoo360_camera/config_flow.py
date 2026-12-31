@@ -49,7 +49,7 @@ _ERROR_KEYS = {
 }
 
 
-async def _fetch_devices(auth_b64: str, m2: str, sid: str) -> list[dict[str, Any]]:
+def _fetch_devices(auth_b64: str, m2: str, sid: str) -> list[dict[str, Any]]:
     """Blocking call: fetch the 360 device list with a freshly minted token."""
     cloud = BotslabCloud(auth_b64, m2, sid=sid)
     result = cloud.device_list()
