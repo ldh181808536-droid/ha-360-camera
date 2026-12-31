@@ -6,7 +6,7 @@ from typing import Final
 
 DOMAIN: Final = "qihoo360_camera"
 NAME: Final = "360 智慧生活"
-VERSION: Final = "1.0.0"
+VERSION: Final = "1.1.0"
 MANUFACTURER: Final = "360"
 MODEL_DEFAULT: Final = "360 Camera"
 
@@ -54,3 +54,9 @@ QUC_USER_AGENT: Final = "SmartHome/3.1.6"
 # Live stream defaults (mirror the standalone cnlive/server.py)
 DEFAULT_IDLE_TIMEOUT: Final = 15.0
 FFMPEG_BIN_ENV: Final = "FFMPEG_BIN"
+
+# Cloud alert polling (the mobile app uses push channels; HA polls the cloud API)
+ALERT_POLL_INTERVAL: Final = 30
+ALERT_SEEN_LIMIT: Final = 200
+ALERT_STORE_VERSION: Final = 1
+ALERT_PUSH_SERVICE: Final = "push_hub.send"
