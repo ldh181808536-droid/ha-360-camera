@@ -57,7 +57,7 @@ HA stream / HLS → 浏览器/卡片播放
 ### 3. 动态告警（有人出现 / 较大声响等）
 
 - 360 App 的推送不是轮询，而是 360 Push SDK / 个推加手机厂商通道（华为 HMS、荣耀、小米、OPPO、vivo 等）由系统长连接或厂商通道下发通知。HA 没有这些手机推送通道，因此集成改为每 30 秒轮询同一个云端消息接口 `GET /v2/message/list`。
-- 首次启动只记录已有告警的 ID 作为基线，不回放旧告警；之后用持久化 Store 去重，只推送新增 ID 的告警。重启 HA 不会重复推送。
+- 首次启动只记录已有告警的 ID 作为基线，不回放旧告警；每次重启 HA 后的第一次成功轮询也只做基线合并、不补发旧告警。之后用持久化 Store 去重，只推送新增 ID 的告警，重启 HA 不会重复推送。
 - 每条新告警会：
   - 触发 `event.<摄像头>_告警事件`（`event_type` 为 `HumanMotion`、`DecibelDetected`、`CryDetected` 等，可用 `event.received` 做自动化触发）。
   - 更新 `sensor.<摄像头>_最近告警` 的状态和 `alert_time` / `event_type` / `alert_id` 等属性。
