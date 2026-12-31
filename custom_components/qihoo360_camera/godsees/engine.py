@@ -262,11 +262,19 @@ class LiveEngine:
         # round-trips used to run back-to-back for ~3s. get_keys and the tunnel-server list are
         # independent, and the relay sign and schedule both only need the license, so each pair runs
         # concurrently. The two stable lookups are also cached briefly so a re-open is instant.
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        def _set_4k() -> None:
+            try:
+                r = cloud.set_property(self._product_key, self._sn, {"ClarityMode": 8})
+                _LOGGER.info("live %s: set ClarityMode=8 (4K) -> code=%s", self._sn, r.get("code"))
+            except Exception as err:  # never block streaming if the property call fails
+                _LOGGER.warning("live %s: set ClarityMode=8 failed: %s", self._sn, err)
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
             keys_f = pool.submit(self._cached, "keys", _KEYS_TTL,
                                  lambda: cloud.get_keys(self._product_key, self._sn))
             cc_f = pool.submit(self._cached, "servers", _KEYS_TTL,
                                lambda: cloudcontrol.get_servers(self._region, http=self._http))
+            pool.submit(_set_4k)
             ks, cc = keys_f.result(), cc_f.result()
         lic, self._keys = ks["license"], ks["keys"]
         self._product_id = lic["product_id"]

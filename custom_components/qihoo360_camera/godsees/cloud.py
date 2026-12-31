@@ -71,3 +71,12 @@ class BotslabCloud:
         return self._http.post_json(API + "/v1/iot/device/invoke_service",
                                     params=self._common(), data=form,
                                     headers=self._auth_headers())
+
+
+    def set_property(self, product_key: str, sn: str, properties: dict) -> dict:
+        """Set TSL properties (e.g. {"ClarityMode": 8} for 4K)."""
+        form = {"product_key": product_key, "device_name": sn,
+                "items": json.dumps(properties)}
+        return self._http.post_json(API + "/v1/iot/device/set_property",
+                                    params=self._common(), data=form,
+                                    headers=self._auth_headers())
