@@ -1,12 +1,16 @@
 {
   "domain": "qihoo360_camera",
   "name": "360 智慧生活摄像头",
-  "codeowners": ["@ldh181808536-droid"],
+  "codeowners": [
+    "@ldh181808536-droid"
+  ],
   "config_flow": true,
-  "dependencies": ["stream"],
+  "dependencies": [
+    "stream"
+  ],
   "documentation": "https://github.com/ldh181808536-droid/ha-360-camera",
   "issue_tracker": "https://github.com/ldh181808536-droid/ha-360-camera/issues",
   "iot_class": "cloud_push",
   "requirements": [],
-  "version": "1.1.1"
+  "version": "1.1.2"
 }

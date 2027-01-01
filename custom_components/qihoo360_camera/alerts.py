@@ -16,6 +16,7 @@ New message IDs are deduplicated with a persistent Store and dispatched as:
 from __future__ import annotations
 
 import logging
+import random
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -138,7 +139,7 @@ class AlertCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass,
             _LOGGER,
             name=f"{DOMAIN} alerts {self._sn}",
-            update_interval=timedelta(seconds=ALERT_POLL_INTERVAL),
+            update_interval=self._random_interval(),
         )
         self._store: Store[dict[str, Any]] = Store(
             hass, ALERT_STORE_VERSION, f"{DOMAIN}.alerts_{entry.entry_id}"
@@ -150,7 +151,13 @@ class AlertCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_alert: dict[str, Any] | None = None
         self.data = {"last_alert": None}
 
+    @staticmethod
+    def _random_interval() -> timedelta:
+        """在基准间隔的 70%~150% 之间随机取值，避免固定频率轮询云端。"""
+        return timedelta(seconds=random.randint(int(ALERT_POLL_INTERVAL * 0.7), int(ALERT_POLL_INTERVAL * 1.5)))
+
     async def _async_update_data(self) -> dict[str, Any]:
+        self.update_interval = self._random_interval()
         if not self._store_loaded:
             stored = await self._store.async_load()
             if isinstance(stored, dict):
